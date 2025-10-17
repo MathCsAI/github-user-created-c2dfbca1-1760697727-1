@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GitHub User Profile Viewer</title>
+    <!-- Bootstrap CSS from CDN -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <style>
+        /* Custom styles for responsiveness and appearance */
+        body {
+            background-color: #f8f9fa;
+        }
+        .container {
+            max-width: 700px;
+            margin-top: 50px;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            background-color: #ffffff;
+        }
+        .form-label {
+            font-weight: 600;
+        }
+        .btn-primary {
+            background-color: #007bff;
+            border-color: #007bff;
+        }
+        .btn-primary:hover {
+            background-color: #0056b3;
+            border-color: #0056b3;
+        }
+        .alert {
+            margin-top: 20px;
+        }
+        #loading-indicator {
+            display: none; /* Hidden by default */
+        }
+        #github-created-at-display {
+            margin-top: 20px;
+            font-size: 1.1em;
+        }
+        #github-created-at {
+            font-weight: bold;
+            color: #28a745; /* Success green */
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="mb-4 text-center">GitHub User Profile Viewer</h1>
+        <p class="lead text-center">Enter a GitHub username to see their account creation date.</p>
+        <p class="text-muted text-center">Optionally, append <code>?token=YOUR_GITHUB_TOKEN</code> to the URL for higher API rate limits.</p>
+
+        <!-- GitHub User Form -->
+        <form id="github-user-test123" class="mb-4">
+            <div class="mb-3">
+                <label for="usernameInput" class="form-label">GitHub Username:</label>
+                <input type="text" class="form-control" id="usernameInput" placeholder="e.g., octocat" required>
+                <div class="form-text">We'll fetch public information for this user.</div>
+            </div>
+            <button type="submit" class="btn btn-primary w-100">Get Creation Date</button>
+        </form>
+
+        <!-- Loading Indicator -->
+        <div id="loading-indicator" class="text-center my-3">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="mt-2">Fetching data...</p>
+        </div>
+
+        <!-- Results Display -->
+        <div id="results-display" class="mt-4">
+            <div id="github-created-at-display" class="card p-3 d-none">
+                <h5 class="card-title">Account Details:</h5>
+                <p class="card-text"><strong>Account created on (UTC):</strong> <span id="github-created-at"></span></p>
+            </div>
+            <!-- Error Message Display -->
+            <div id="error-message" class="alert alert-danger d-none" role="alert">
+                An error occurred. Please try again.
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS from CDN (Bundle includes Popper) -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
+
+    <script>
+        // Self-executing anonymous function to encapsulate the script
+        (function() {
+            // Get references to DOM elements
+            const githubForm = document.querySelector("#github-user-test123");
+            const usernameInput = document.getElementById("usernameInput");
+            const githubCreatedAtSpan = document.getElementById("github-created-at");
+            const createdAtDisplayDiv = document.getElementById("github-created-at-display");
+            const errorMessageDiv = document.getElementById("error-message");
+            const loadingIndicator = document.getElementById("loading-indicator");
+
+            /**
+             * Helper function to get a query parameter from the URL.
+             * @param {string} param - The name of the query parameter.
+             * @returns {string|null} The value of the parameter or null if not found.
+             */
+            function getQueryParam(param) {
+                const urlParams = new URLSearchParams(window.location.search);
+                return urlParams.get(param);
+            }
+
+            /**
+             * Formats an ISO 8601 date string to YYYY-MM-DD UTC.
+             * @param {string} isoDateString - The date string from the API (e.g., "2009-02-09T20:20:00Z").
+             * @returns {string} The formatted date string (e.g., "2009-02-09").
+             */
+            function formatUtcDate(isoDateString) {
+                const date = new Date(isoDateString);
+                // Use UTC methods to ensure the date is formatted in UTC
+                const year = date.getUTCFullYear();
+                const month = (date.getUTCMonth() + 1).toString().padStart(2, '0'); // getUTCMonth is 0-indexed
+                const day = date.getUTCDate().toString().padStart(2, '0');
+                return `${year}-${month}-${day}`;
+            }
+
+            // Add event listener for the form submission
+            githubForm.addEventListener("submit", async function(event) {
+                event.preventDefault(); // Prevent default form submission
+
+                // Reset previous states
+                createdAtDisplayDiv.classList.add("d-none");
+                githubCreatedAtSpan.textContent = "";
+                errorMessageDiv.classList.add("d-none");
+                loadingIndicator.style.display = "block"; // Show loading indicator
+
+                const username = usernameInput.value.trim();
+
+                if (!username) {
+                    errorMessageDiv.textContent = "Please enter a GitHub username.";
+                    errorMessageDiv.classList.remove("d-none");
+                    loadingIndicator.style.display = "none";
+                    return;
+                }
+
+                // Construct the GitHub API URL
+                const apiUrl = `https://api.github.com/users/${username}`;
+                
+                // Prepare headers, including Authorization if a token is present in the URL
+                const githubToken = getQueryParam('token');
+                const headers = {};
+                if (githubToken) {
+                    headers['Authorization'] = `token ${githubToken}`;
+                    console.log("Using GitHub token for API request."); // For debugging purposes
+                }
+
+                try {
+                    const response = await fetch(apiUrl, { headers: headers });
+
+                    if (!response.ok) {
+                        // Handle HTTP errors (e.g., 404 Not Found, 403 Forbidden)
+                        if (response.status === 404) {
+                            throw new Error(`User "${username}" not found.`);
+                        } else if (response.status === 403) {
+                            const errorData = await response.json();
+                            // Check if it's an API rate limit error
+                            if (errorData && errorData.message && errorData.message.includes('API rate limit exceeded')) {
+                                throw new Error('API rate limit exceeded. Please try again later or provide a personal access token in the URL (e.g., ?token=YOUR_TOKEN).');
+                            } else {
+                                throw new Error(`API error: ${response.status} ${response.statusText}. You might need to provide a valid token or check permissions.`);
+                            }
+                        } else {
+                            throw new Error(`HTTP error! Status: ${response.status}`);
+                        }
+                    }
+
+                    const userData = await response.json();
+
+                    if (userData.created_at) {
+                        const formattedDate = formatUtcDate(userData.created_at);
+                        githubCreatedAtSpan.textContent = formattedDate;
+                        createdAtDisplayDiv.classList.remove("d-none"); // Show the result div
+                    } else {
+                        throw new Error("Creation date not found in user data.");
+                    }
+
+                } catch (error) {
+                    console.error("Failed to fetch GitHub user data:", error);
+                    errorMessageDiv.textContent = `Error: ${error.message}`;
+                    errorMessageDiv.classList.remove("d-none"); // Show error message
+                } finally {
+                    loadingIndicator.style.display = "none"; // Hide loading indicator
+                }
+            });
+        })();
+    </script>
+</body>
+</html>
